@@ -1,0 +1,94 @@
+{
+  "days": [
+    {
+      "day": "Monday",
+      "focus": "Chest & Triceps",
+      "theme": "Heavy Press Focus",
+      "exercises": [
+        { "id": "flat-barbell-bench-press", "name": "Flat Barbell Bench Press", "sets": "4 sets", "reps": "6–8 reps", "targetMuscles": ["Chest", "Triceps"], "equipment": ["Barbell", "Flat bench"], "rest": "120 sec", "technique": "Keep your upper back supported and feet planted; lower with control and press without bouncing." },
+        { "id": "incline-dumbbell-press", "name": "Incline Dumbbell Press", "sets": "4 sets", "reps": "8–10 reps", "targetMuscles": ["Upper chest", "Triceps"], "equipment": ["Dumbbells", "Incline bench"], "rest": "90 sec", "technique": "Keep your shoulders supported; press smoothly and lower the dumbbells under control." },
+        { "id": "low-to-high-cable-fly", "name": "Low-to-High Cable Fly", "sets": "3 sets", "reps": "12–15 reps", "targetMuscles": ["Chest"], "equipment": ["Cable machine", "Handles"], "rest": "60 sec", "technique": "Use a soft elbow bend and bring the handles upward in a controlled arc without swinging." },
+        { "id": "machine-chest-press-heavy", "name": "Machine Chest Press (Heavy)", "sets": "3 sets", "reps": "10–12 reps", "targetMuscles": ["Chest", "Triceps"], "equipment": ["Chest press machine"], "rest": "90 sec", "technique": "Adjust the seat so the handles align with your chest; press smoothly and avoid locking forcefully." },
+        { "id": "close-grip-bench-press", "name": "Close-Grip Bench Press", "sets": "3 sets", "reps": "8–10 reps", "targetMuscles": ["Triceps", "Chest"], "equipment": ["Barbell", "Flat bench"], "rest": "120 sec", "technique": "Use a comfortable close grip, keep wrists stacked, and lower the bar with control." },
+        { "id": "weighted-triceps-dips", "name": "Weighted Triceps Dips", "sets": "3 sets", "reps": "10–12 reps", "targetMuscles": ["Triceps", "Chest"], "equipment": ["Dip bars", "Optional weight belt"], "rest": "90 sec", "technique": "Keep shoulders comfortable and descend only through a pain-free range; use assistance if needed." },
+        { "id": "overhead-cable-rope-extension", "name": "Overhead Cable Rope Extension", "sets": "3 sets", "reps": "12–15 reps", "targetMuscles": ["Triceps"], "equipment": ["Cable machine", "Rope attachment"], "rest": "60 sec", "technique": "Keep elbows comfortably positioned and extend the rope smoothly without arching your back." }
+      ]
+    },
+    {
+      "day": "Tuesday",
+      "focus": "Back & Biceps",
+      "theme": "Rowing + Width Focus",
+      "exercises": [
+        { "id": "barbell-bent-over-rows", "name": "Barbell Bent-Over Rows", "sets": "4 sets", "reps": "8–10 reps", "targetMuscles": ["Back", "Biceps"], "equipment": ["Barbell"], "rest": "120 sec", "technique": "Brace your torso in a stable hinge; row toward your trunk without rounding or jerking." },
+        { "id": "one-arm-dumbbell-row", "name": "One-Arm Dumbbell Row", "sets": "3 sets", "reps": "10 reps each side", "targetMuscles": ["Back", "Biceps"], "equipment": ["Dumbbell", "Bench"], "rest": "90 sec", "technique": "Support your body, keep your back steady, and draw the dumbbell toward your hip under control." },
+        { "id": "wide-grip-lat-pulldown", "name": "Wide-Grip Lat Pulldown", "sets": "4 sets", "reps": "10–12 reps", "targetMuscles": ["Lats", "Upper back"], "equipment": ["Cable machine", "Lat bar"], "rest": "90 sec", "technique": "Sit tall and pull the bar toward your upper chest without leaning back or pulling behind your neck." },
+        { "id": "cable-straight-arm-pulldown", "name": "Cable Straight-Arm Pulldown", "sets": "3 sets", "reps": "12–15 reps", "targetMuscles": ["Lats"], "equipment": ["Cable machine", "Straight bar"], "rest": "60 sec", "technique": "Keep a slight elbow bend and move the bar down smoothly while keeping your torso stable." },
+        { "id": "seated-alternating-dumbbell-curls", "name": "Seated Alternating Dumbbell Curls", "sets": "3 sets", "reps": "12 reps", "targetMuscles": ["Biceps"], "equipment": ["Dumbbells", "Bench"], "rest": "60 sec", "technique": "Stay seated with elbows near your sides; curl one dumbbell at a time without swinging." },
+        { "id": "concentration-curls", "name": "Concentration Curls", "sets": "3 sets", "reps": "10 reps", "targetMuscles": ["Biceps"], "equipment": ["Dumbbell", "Bench"], "rest": "60 sec", "technique": "Support your upper arm against your thigh and curl smoothly without moving your shoulder." },
+        { "id": "cable-rope-curls-burnout", "name": "Cable Rope Curls (Burnout)", "sets": "3 sets", "reps": "15 reps", "targetMuscles": ["Biceps", "Forearms"], "equipment": ["Cable machine", "Rope attachment"], "rest": "60 sec", "technique": "Keep elbows close to your sides and curl the rope without rocking your torso." }
+      ]
+    },
+    {
+      "day": "Wednesday",
+      "focus": "Legs & Shoulders",
+      "theme": "Quad + Round Delt Focus",
+      "exercises": [
+        { "id": "front-squats", "name": "Front Squats", "sets": "4 sets", "reps": "8–10 reps", "targetMuscles": ["Quadriceps", "Glutes"], "equipment": ["Barbell", "Squat rack"], "rest": "120 sec", "technique": "Brace your trunk, keep the bar secure, and squat only through a controlled comfortable range." },
+        { "id": "leg-press-low-foot-placement", "name": "Leg Press (Low Foot Placement)", "sets": "4 sets", "reps": "12 reps", "targetMuscles": ["Quadriceps", "Glutes"], "equipment": ["Leg press machine"], "rest": "90 sec", "technique": "Keep your lower back supported and knees tracking with your feet; avoid locking your knees." },
+        { "id": "dumbbell-walking-lunges", "name": "Dumbbell Walking Lunges", "sets": "2 rounds", "reps": "20 steps", "targetMuscles": ["Quadriceps", "Glutes"], "equipment": ["Dumbbells"], "rest": "90 sec", "technique": "Take balanced steps, keep your torso steady, and use a comfortable depth on each repetition." },
+        { "id": "leg-extensions", "name": "Leg Extensions", "sets": "3 sets", "reps": "15 reps", "targetMuscles": ["Quadriceps"], "equipment": ["Leg extension machine"], "rest": "60 sec", "technique": "Align the machine pivot with your knee and extend smoothly without snapping the joint straight." },
+        { "id": "seated-dumbbell-shoulder-press", "name": "Seated Dumbbell Shoulder Press", "sets": "4 sets", "reps": "10 reps", "targetMuscles": ["Shoulders", "Triceps"], "equipment": ["Dumbbells", "Bench"], "rest": "90 sec", "technique": "Keep your back supported and ribs controlled; press within a comfortable shoulder range." },
+        { "id": "cable-lateral-raises-strict", "name": "Cable Lateral Raises (Strict)", "sets": "3 sets", "reps": "15 reps each side", "targetMuscles": ["Side deltoids"], "equipment": ["Cable machine", "Single handle"], "rest": "60 sec", "technique": "Raise the arm smoothly to a comfortable height with a quiet torso and no swinging." },
+        { "id": "ez-bar-upright-rows", "name": "EZ Bar Upright Rows", "sets": "3 sets", "reps": "10–12 reps", "targetMuscles": ["Shoulders", "Trapezius"], "equipment": ["EZ bar"], "rest": "60 sec", "technique": "Use a comfortable grip and range; stop if you feel shoulder pinching or pain." }
+      ]
+    },
+    {
+      "day": "Thursday",
+      "focus": "Chest & Triceps",
+      "theme": "Pump + Isolation Focus",
+      "exercises": [
+        { "id": "incline-machine-press", "name": "Incline Machine Press", "sets": "3 sets", "reps": "12 reps", "targetMuscles": ["Upper chest", "Triceps"], "equipment": ["Incline chest press machine"], "rest": "90 sec", "technique": "Set the seat for a comfortable press path and move steadily without bouncing the handles." },
+        { "id": "pec-deck-fly", "name": "Pec Deck Fly", "sets": "3 sets", "reps": "15 reps", "targetMuscles": ["Chest"], "equipment": ["Pec deck machine"], "rest": "60 sec", "technique": "Keep a soft elbow bend and bring the pads together smoothly without forcing a deep stretch." },
+        { "id": "push-ups-feet-elevated-weighted", "name": "Push-Ups (Feet Elevated / Weighted)", "sets": "2–3 sets", "reps": "to failure", "targetMuscles": ["Chest", "Triceps"], "equipment": ["Bench or platform", "Optional weight plate"], "rest": "90 sec", "technique": "Keep your body braced in a straight line and stop when you can no longer maintain good form." },
+        { "id": "standing-cable-chest-press", "name": "Standing Cable Chest Press", "sets": "3 sets", "reps": "15 reps", "targetMuscles": ["Chest", "Triceps"], "equipment": ["Cable machine", "Handles"], "rest": "60 sec", "technique": "Stand with a stable stance and press forward smoothly while keeping your trunk steady." },
+        { "id": "ez-bar-skull-crushers", "name": "EZ Bar Skull Crushers", "sets": "3 sets", "reps": "10–12 reps", "targetMuscles": ["Triceps"], "equipment": ["EZ bar", "Bench"], "rest": "90 sec", "technique": "Keep upper arms steady and lower the bar with control through a comfortable elbow range." },
+        { "id": "single-arm-cable-pushdowns", "name": "Single-Arm Cable Pushdowns", "sets": "3 sets", "reps": "12 reps", "targetMuscles": ["Triceps"], "equipment": ["Cable machine", "Single handle"], "rest": "60 sec", "technique": "Keep your elbow close to your side and extend smoothly without rotating your torso." },
+        { "id": "dumbbell-kickbacks", "name": "Dumbbell Kickbacks", "sets": "3 sets", "reps": "15 reps", "targetMuscles": ["Triceps"], "equipment": ["Dumbbells"], "rest": "60 sec", "technique": "Hinge with a stable back, keep your upper arm still, and extend the elbow under control." }
+      ]
+    },
+    {
+      "day": "Friday",
+      "focus": "Back & Biceps",
+      "theme": "Cable + Stretch Focus",
+      "exercises": [
+        { "id": "neutral-grip-pull-ups", "name": "Neutral-Grip Pull-Ups", "sets": "3 sets", "reps": "to failure", "targetMuscles": ["Lats", "Biceps"], "equipment": ["Pull-up bar with neutral handles"], "rest": "120 sec", "technique": "Use assistance as needed, keep shoulders controlled, and stop before grip or form fails." },
+        { "id": "cable-seated-rows-slow-tempo", "name": "Cable Seated Rows (Slow Tempo)", "sets": "4 sets", "reps": "12 reps", "targetMuscles": ["Back", "Biceps"], "equipment": ["Cable machine", "Row handle"], "rest": "90 sec", "technique": "Sit tall, draw the handle toward your trunk slowly, and avoid rounding or rocking your back." },
+        { "id": "chest-supported-t-bar-rows", "name": "Chest-Supported T-Bar Rows", "sets": "3 sets", "reps": "10 reps", "targetMuscles": ["Back", "Biceps"], "equipment": ["T-bar row machine", "Chest pad"], "rest": "90 sec", "technique": "Keep your chest supported and row smoothly without lifting your torso from the pad." },
+        { "id": "behind-the-back-cable-row", "name": "Behind-the-Back Cable Row", "sets": "3 sets", "reps": "15 reps", "targetMuscles": ["Back", "Biceps"], "equipment": ["Cable machine", "Handle"], "rest": "60 sec", "technique": "Use a stable stance and comfortable range; keep the cable path controlled and pain-free." },
+        { "id": "incline-dumbbell-curls", "name": "Incline Dumbbell Curls", "sets": "3 sets", "reps": "10 reps", "targetMuscles": ["Biceps"], "equipment": ["Dumbbells", "Incline bench"], "rest": "60 sec", "technique": "Keep your back supported and elbows steady; curl without swinging your arms." },
+        { "id": "barbell-curls-strict-form", "name": "Barbell Curls (Strict Form)", "sets": "4 sets", "reps": "8–10 reps", "targetMuscles": ["Biceps", "Forearms"], "equipment": ["Barbell"], "rest": "90 sec", "technique": "Stand tall with elbows near your sides and curl without leaning or using momentum." },
+        { "id": "reverse-ez-bar-curls", "name": "Reverse EZ Bar Curls", "sets": "3 sets", "reps": "15 reps", "targetMuscles": ["Forearms", "Biceps"], "equipment": ["EZ bar"], "rest": "60 sec", "technique": "Hold the bar with a comfortable overhand grip and curl steadily while keeping wrists neutral." }
+      ]
+    },
+    {
+      "day": "Saturday",
+      "focus": "Legs & Shoulders",
+      "theme": "Posterior + Rear Delt Focus",
+      "exercises": [
+        { "id": "romanian-deadlifts-db-or-bb", "name": "Romanian Deadlifts (DB or BB)", "sets": "4 sets", "reps": "10 reps", "targetMuscles": ["Hamstrings", "Glutes"], "equipment": ["Dumbbells or barbell"], "rest": "120 sec", "technique": "Hinge at the hips with a braced, neutral back and keep the load close; stop at a comfortable stretch." },
+        { "id": "lying-leg-curls", "name": "Lying Leg Curls", "sets": "3 sets", "reps": "15 reps", "targetMuscles": ["Hamstrings"], "equipment": ["Lying leg curl machine"], "rest": "60 sec", "technique": "Align your knees with the machine pivot and curl smoothly without lifting your hips." },
+        { "id": "dumbbell-step-ups-glute-push", "name": "Dumbbell Step-Ups (Glute Push)", "sets": "3 sets", "reps": "12 reps", "targetMuscles": ["Glutes", "Quadriceps"], "equipment": ["Dumbbells", "Stable step"], "rest": "90 sec", "technique": "Use a stable step, plant the whole foot, and stand with control without pushing off excessively." },
+        { "id": "cable-glute-kickbacks", "name": "Cable Glute Kickbacks", "sets": "3 sets", "reps": "15 reps", "targetMuscles": ["Glutes"], "equipment": ["Cable machine", "Ankle strap"], "rest": "60 sec", "technique": "Hold a stable support, keep your trunk still, and move the leg back through a comfortable range." },
+        { "id": "standing-overhead-barbell-press", "name": "Standing Overhead Barbell Press", "sets": "3 sets", "reps": "8 reps", "targetMuscles": ["Shoulders", "Triceps"], "equipment": ["Barbell", "Rack"], "rest": "120 sec", "technique": "Brace your trunk and press in a controlled path; use a comfortable range and avoid over-arching." },
+        { "id": "reverse-pec-deck-rear-delt-machine", "name": "Reverse Pec Deck / Rear Delt Machine", "sets": "3 sets", "reps": "15–20 reps", "targetMuscles": ["Rear deltoids", "Upper back"], "equipment": ["Reverse pec deck machine"], "rest": "60 sec", "technique": "Keep your chest supported and move the arms outward smoothly without shrugging." },
+        { "id": "dumbbell-lateral-raise-dropset", "name": "Dumbbell Lateral Raise Dropset", "sets": "3 drops", "reps": "15–20–25 reps", "targetMuscles": ["Side deltoids"], "equipment": ["Dumbbells"], "rest": "60 sec", "technique": "Use controlled raises and reduce resistance between drop stages; stop if you cannot keep form." }
+      ]
+    },
+    {
+      "day": "Sunday",
+      "focus": "Rest / Active Recovery",
+      "theme": "",
+      "exercises": []
+    }
+  ]
+}

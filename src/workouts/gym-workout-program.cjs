@@ -83,6 +83,11 @@ const schedule = [
     exercises: [],
   },
 ];
+const gymReferenceProgram = require('./gym-reference-program.json');
+
+function getGymReferenceProgram() {
+  return JSON.parse(JSON.stringify(gymReferenceProgram));
+}
 
 const canonicalIds = {
   'Barbell Bench Press': 'barbell-bench-press',
@@ -335,7 +340,7 @@ function generateGymWeeklyPlan(profile, history = [], catalog = []) {
       safety: {
         state: 'no_suitable_exercises',
         code: 'NO_SUITABLE_EXERCISES',
-        message: 'The available Gym catalog has no exercises compatible with the saved equipment and movement restrictions.',
+        message: 'No personalized exercises are currently eligible for this session. The reference Gym program remains available for browsing.',
         requiredScreening: [],
         restrictions: safety.restrictions,
       },
@@ -356,4 +361,5 @@ module.exports = {
   generateGymWeeklyPlan,
   getProgramSchedule,
   getSourceInventory,
+  getGymReferenceProgram,
 };

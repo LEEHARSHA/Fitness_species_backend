@@ -6,6 +6,7 @@ const {
   getExerciseAvailability,
   getExerciseCatalog,
 } = require('../workouts/exercise-library.cjs');
+const { getGymReferenceProgram } = require('../workouts/gym-workout-program.cjs');
 const { z } = require('zod');
 
 const environments = z.enum(['Gym', 'Home Workout', 'Home Workouts', 'Home', 'Calisthenics']);
@@ -103,6 +104,10 @@ function createWorkoutRoutes({
 } = {}) {
   const router = express.Router();
   const controllers = createWorkoutControllers({ getDb });
+
+  router.get('/reference-program', (req, res) => {
+    res.status(200).json({ success: true, program: getGymReferenceProgram() });
+  });
 
   router.get('/profile', authenticate, async (req, res, next) => {
     try {

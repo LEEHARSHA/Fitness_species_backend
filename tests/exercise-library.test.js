@@ -12,7 +12,75 @@ const {
   generateGymWeeklyPlan,
   getProgramSchedule,
   getSourceInventory,
+  getGymReferenceProgram,
 } = require('../src/workouts/gym-workout-program.cjs');
+
+test('bundled Gym reference program preserves all 42 specified exercises and prescriptions', () => {
+  const program = getGymReferenceProgram();
+  assert.deepEqual(program.days.map(({ day }) => day), [
+    'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
+  ]);
+  assert.deepEqual(program.days.map(({ exercises }) => exercises.length), [7, 7, 7, 7, 7, 7, 0]);
+  assert.deepEqual(
+    program.days.flatMap(({ exercises }) => exercises.map(({ name, sets, reps }) => [name, sets, reps])),
+    [
+      ['Flat Barbell Bench Press', '4 sets', '6–8 reps'],
+      ['Incline Dumbbell Press', '4 sets', '8–10 reps'],
+      ['Low-to-High Cable Fly', '3 sets', '12–15 reps'],
+      ['Machine Chest Press (Heavy)', '3 sets', '10–12 reps'],
+      ['Close-Grip Bench Press', '3 sets', '8–10 reps'],
+      ['Weighted Triceps Dips', '3 sets', '10–12 reps'],
+      ['Overhead Cable Rope Extension', '3 sets', '12–15 reps'],
+      ['Barbell Bent-Over Rows', '4 sets', '8–10 reps'],
+      ['One-Arm Dumbbell Row', '3 sets', '10 reps each side'],
+      ['Wide-Grip Lat Pulldown', '4 sets', '10–12 reps'],
+      ['Cable Straight-Arm Pulldown', '3 sets', '12–15 reps'],
+      ['Seated Alternating Dumbbell Curls', '3 sets', '12 reps'],
+      ['Concentration Curls', '3 sets', '10 reps'],
+      ['Cable Rope Curls (Burnout)', '3 sets', '15 reps'],
+      ['Front Squats', '4 sets', '8–10 reps'],
+      ['Leg Press (Low Foot Placement)', '4 sets', '12 reps'],
+      ['Dumbbell Walking Lunges', '2 rounds', '20 steps'],
+      ['Leg Extensions', '3 sets', '15 reps'],
+      ['Seated Dumbbell Shoulder Press', '4 sets', '10 reps'],
+      ['Cable Lateral Raises (Strict)', '3 sets', '15 reps each side'],
+      ['EZ Bar Upright Rows', '3 sets', '10–12 reps'],
+      ['Incline Machine Press', '3 sets', '12 reps'],
+      ['Pec Deck Fly', '3 sets', '15 reps'],
+      ['Push-Ups (Feet Elevated / Weighted)', '2–3 sets', 'to failure'],
+      ['Standing Cable Chest Press', '3 sets', '15 reps'],
+      ['EZ Bar Skull Crushers', '3 sets', '10–12 reps'],
+      ['Single-Arm Cable Pushdowns', '3 sets', '12 reps'],
+      ['Dumbbell Kickbacks', '3 sets', '15 reps'],
+      ['Neutral-Grip Pull-Ups', '3 sets', 'to failure'],
+      ['Cable Seated Rows (Slow Tempo)', '4 sets', '12 reps'],
+      ['Chest-Supported T-Bar Rows', '3 sets', '10 reps'],
+      ['Behind-the-Back Cable Row', '3 sets', '15 reps'],
+      ['Incline Dumbbell Curls', '3 sets', '10 reps'],
+      ['Barbell Curls (Strict Form)', '4 sets', '8–10 reps'],
+      ['Reverse EZ Bar Curls', '3 sets', '15 reps'],
+      ['Romanian Deadlifts (DB or BB)', '4 sets', '10 reps'],
+      ['Lying Leg Curls', '3 sets', '15 reps'],
+      ['Dumbbell Step-Ups (Glute Push)', '3 sets', '12 reps'],
+      ['Cable Glute Kickbacks', '3 sets', '15 reps'],
+      ['Standing Overhead Barbell Press', '3 sets', '8 reps'],
+      ['Reverse Pec Deck / Rear Delt Machine', '3 sets', '15–20 reps'],
+      ['Dumbbell Lateral Raise Dropset', '3 drops', '15–20–25 reps'],
+    ],
+  );
+  assert.deepEqual(program.days[0].exercises[0], {
+    id: 'flat-barbell-bench-press',
+    name: 'Flat Barbell Bench Press',
+    sets: '4 sets',
+    reps: '6–8 reps',
+    targetMuscles: ['Chest', 'Triceps'],
+    equipment: ['Barbell', 'Flat bench'],
+    rest: '120 sec',
+    technique: 'Keep your upper back supported and feet planted; lower with control and press without bouncing.',
+  });
+  assert.equal(program.days.flatMap(({ exercises }) => exercises).length, 42);
+  assert.equal(program.days[6].focus, 'Rest / Active Recovery');
+});
 
 test('the exact 42-entry six-day Gym source program retains canonical exercise IDs', () => {
   const inventory = getSourceInventory();
@@ -341,6 +409,17 @@ test('Gym API returns eligible exercises with images optional and no fabricated 
       iss: 'https://securetoken.google.com/sellerportal-2786c',
     }),
   });
+
+  const referenceProgram = await request(app).get('/api/workouts/reference-program');
+  assert.equal(referenceProgram.status, 200);
+  assert.equal(referenceProgram.body.success, true);
+  assert.deepEqual(referenceProgram.body.program.days.map(({ exercises }) => exercises.length), [
+    7, 7, 7, 7, 7, 7, 0,
+  ]);
+  assert.equal(
+    referenceProgram.body.program.days.flatMap(({ exercises }) => exercises).length,
+    42,
+  );
 
   const catalog = await request(app)
     .get('/api/workouts/exercises')
