@@ -1,6 +1,7 @@
 const { getDb } = require('../config/mongodb');
 const { getExerciseCatalog } = require('../workouts/exercise-library.cjs');
 const { generateGymWeeklyPlan } = require('../workouts/gym-workout-program.cjs');
+const { generateHomeWeeklyPlan } = require('../workouts/home-workout-program.cjs');
 const { evaluateWorkoutSafety } = require('../workouts/workout-safety.cjs');
 
 function createWorkoutControllers({ getDb: getDatabase = getDb } = {}) {
@@ -31,7 +32,7 @@ function createWorkoutControllers({ getDb: getDatabase = getDb } = {}) {
       trainingExperience: profile.trainingExperience || profile.gymLiftingExperience || 'Beginner',
       trainingDays: profile.trainingDays || 3,
       energyLevel: profile.energyLevel || 'Medium',
-      availableEquipment: list(profile.availableEquipment),
+      homePushupAbility: profile.homePushupAbility || '',
       healthConditions: list(profile.healthConditions),
       otherHealthCondition: profile.otherHealthCondition || '',
       healthConditionStatus: profile.healthConditionStatus || '',
@@ -55,16 +56,29 @@ function createWorkoutControllers({ getDb: getDatabase = getDb } = {}) {
     };
   }
 
-  async function generateAndSavePlan(db, userId, firebaseProjectId, profile) {
-    const catalog = getExerciseCatalog('Gym');
+  async function generateAndSavePlan(db, userId, firebaseProjectId, profile, envName) {
+    const isHome = String(envName || '').toLowerCase().startsWith('home');
+    const safety = evaluateWorkoutSafety(profile);
+    if (safety.state !== 'ready') {
+      return {
+        error: {
+          code: safety.code,
+          message: safety.message,
+          safety,
+        },
+      };
+    }
     const history = await db.collection('workoutSessions')
       .find({ userId })
       .sort({ completedAt: -1 })
       .limit(100)
       .toArray();
 
-    const generated = generateGymWeeklyPlan(profile, history, catalog);
-    if (!generated.plan || !generated.plan.sessions.some((session) => session.exercises.length > 0)) {
+    const generated = isHome
+      ? generateHomeWeeklyPlan(profile, history)
+      : generateGymWeeklyPlan(profile, history, getExerciseCatalog('Gym'));
+
+    if (!generated.plan || !generated.plan.sessions.some((session) => session.exercises?.length > 0)) {
       return {
         error: {
           code: generated.safety?.code || 'GENERATION_FAILED',
@@ -75,21 +89,24 @@ function createWorkoutControllers({ getDb: getDatabase = getDb } = {}) {
 
     const weeklyWorkout = generated.plan;
     const assignedDaysPerWeek = weeklyWorkout.sessions.filter(
-      (session) => session.exercises.length > 0,
+      (session) => session.exercises?.length > 0,
     ).length;
     const todayIndex = (new Date().getUTCDay() + 6) % 7;
     const now = new Date();
+    const envNormalized = isHome ? 'Home Workout' : 'Gym';
+
     const current = await db.collection('workoutPlans').findOne({
       userId,
-      environment: 'Gym',
+      environment: envNormalized,
       status: 'active',
     });
+
     const planData = {
       userId,
       firebaseProjectId,
       version: (current?.version || 0) + 1,
       status: 'active',
-      environment: 'Gym',
+      environment: envNormalized,
       goal: profile.fitnessGoal || '',
       experience: profile.trainingExperience || profile.gymLiftingExperience || 'Beginner',
       daysPerWeek: assignedDaysPerWeek,
@@ -107,7 +124,7 @@ function createWorkoutControllers({ getDb: getDatabase = getDb } = {}) {
 
     const saved = await db.collection('workoutPlans').findOne({
       userId,
-      environment: 'Gym',
+      environment: envNormalized,
       status: 'active',
     });
     if (!saved) {
@@ -128,14 +145,16 @@ function createWorkoutControllers({ getDb: getDatabase = getDb } = {}) {
       const firebaseProjectId = req.user.firebaseProjectId;
       const profile = await db.collection('workoutProfiles').findOne({ userId });
 
-      if (!profile || String(profile.trainingEnvironment || '').toLowerCase() !== 'gym') {
+      const envRaw = String(profile?.trainingEnvironment || '').trim();
+      if (!profile || (!envRaw.toLowerCase().startsWith('home') && envRaw.toLowerCase() !== 'gym')) {
         return res.status(409).json({
           success: false,
           code: 'ENVIRONMENT_WORKOUT_UNAVAILABLE',
-          message: 'Select Gym in workout preferences to receive a Gym workout plan.',
+          message: 'Select Gym or Home Workouts to receive a personalized workout plan.',
         });
       }
 
+      const envNormalized = envRaw.toLowerCase().startsWith('home') ? 'Home Workout' : 'Gym';
       const safety = evaluateWorkoutSafety(profile);
       if (safety.state !== 'ready') {
         return res.status(200).json(safetyResponse(safety));
@@ -143,7 +162,7 @@ function createWorkoutControllers({ getDb: getDatabase = getDb } = {}) {
 
       let activePlan = await db.collection('workoutPlans').findOne({
         userId,
-        environment: 'Gym',
+        environment: envNormalized,
         status: 'active',
       });
 
@@ -151,26 +170,18 @@ function createWorkoutControllers({ getDb: getDatabase = getDb } = {}) {
         && activePlan.weeklyWorkout?.sessions?.some((session) => session.exercises?.length > 0)
         && profileSnapshotKey(activePlan.preferencesSnapshot) === profileSnapshotKey(profile);
       if (!planIsCurrent) {
-        const generated = await generateAndSavePlan(db, userId, firebaseProjectId, profile);
+        const generated = await generateAndSavePlan(db, userId, firebaseProjectId, profile, envNormalized);
         if (generated.plan) {
           activePlan = generated.plan;
-        } else {
+        } else if (generated.error) {
           return res.status(503).json({
             success: false,
             code: generated.error.code,
             safetyStatus: 'no_suitable_exercises',
             message: generated.error.message,
-            requiredScreening: [],
+            requiredScreening: generated.error.safety?.requiredScreening || [],
           });
         }
-      }
-
-      if (!activePlan?.weeklyWorkout?.sessions?.some((session) => session.exercises?.length > 0)) {
-        return res.status(503).json({
-          success: false,
-          code: 'WORKOUT_PLAN_UNAVAILABLE',
-          message: 'A nonempty Gym workout plan could not be confirmed.',
-        });
       }
 
       return res.status(200).json({
@@ -189,28 +200,27 @@ function createWorkoutControllers({ getDb: getDatabase = getDb } = {}) {
       const firebaseProjectId = req.user.firebaseProjectId;
       const profile = await db.collection('workoutProfiles').findOne({ userId });
 
-      if (!profile || String(profile.trainingEnvironment || '').toLowerCase() !== 'gym') {
+      const envRaw = String(profile?.trainingEnvironment || '').trim();
+      if (!profile || (!envRaw.toLowerCase().startsWith('home') && envRaw.toLowerCase() !== 'gym')) {
         return res.status(409).json({
           success: false,
           code: 'ENVIRONMENT_WORKOUT_UNAVAILABLE',
-          message: 'The Gym workout program is only available to users who selected Gym.',
+          message: 'The workout program is not available for this environment.',
         });
       }
 
+      const envNormalized = envRaw.toLowerCase().startsWith('home') ? 'Home Workout' : 'Gym';
       const safety = evaluateWorkoutSafety(profile);
       if (safety.state !== 'ready') {
         return res.status(409).json(safetyResponse(safety));
       }
 
-      const generated = await generateAndSavePlan(db, userId, firebaseProjectId, profile);
+      const generated = await generateAndSavePlan(db, userId, firebaseProjectId, profile, envNormalized);
       if (generated.error) {
         return res.status(503).json({
           success: false,
           code: generated.error.code,
-          safetyStatus: 'no_suitable_exercises',
-          sourceCount: getExerciseCatalog('Gym').length,
           message: generated.error.message,
-          requiredScreening: [],
         });
       }
       return res.status(200).json({ success: true, plan: formatPlanResponse(generated.plan) });

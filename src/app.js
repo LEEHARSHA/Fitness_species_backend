@@ -130,7 +130,8 @@ export function createApp({
   });
 
   app.use('/api', (req, res, next) => {
-    if (req.path === '/health') {
+    if (req.path === '/health' ||
+      (req.method === 'GET' && req.path === '/workouts/reference-program')) {
       next();
       return;
     }

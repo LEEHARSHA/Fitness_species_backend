@@ -7,6 +7,7 @@ const {
   getExerciseCatalog,
 } = require('../workouts/exercise-library.cjs');
 const { getGymReferenceProgram } = require('../workouts/gym-workout-program.cjs');
+const { getHomeReferenceProgram } = require('../workouts/home-workout-program.cjs');
 const { z } = require('zod');
 
 const environments = z.enum(['Gym', 'Home Workout', 'Home Workouts', 'Home', 'Calisthenics']);
@@ -106,7 +107,18 @@ function createWorkoutRoutes({
   const controllers = createWorkoutControllers({ getDb });
 
   router.get('/reference-program', (req, res) => {
-    res.status(200).json({ success: true, program: getGymReferenceProgram() });
+    const environment = String(req.query.environment || 'Gym').trim().toLowerCase();
+    if (environment === 'gym') {
+      return res.status(200).json({ success: true, program: getGymReferenceProgram() });
+    }
+    if (environment === 'home' || environment === 'home workout' || environment === 'home workouts') {
+      return res.status(200).json({ success: true, program: getHomeReferenceProgram() });
+    }
+    return res.status(400).json({
+      success: false,
+      code: 'REFERENCE_PROGRAM_ENVIRONMENT_INVALID',
+      message: 'Choose Gym or Home Workouts for the reference program.',
+    });
   });
 
   router.get('/profile', authenticate, async (req, res, next) => {

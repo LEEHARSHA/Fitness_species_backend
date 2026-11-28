@@ -206,10 +206,15 @@ function evaluateWorkoutSafety(profile = {}) {
 function isExerciseEligible(exercise, restrictions = []) {
   const pattern = String(exercise.movementPattern || '').toLowerCase();
   const name = `${exercise.name || ''} ${exercise.id || ''}`.toLowerCase();
+  const restrictionTags = Array.isArray(exercise.restrictionTags)
+    ? exercise.restrictionTags.map((tag) => String(tag).toLowerCase())
+    : [];
+  const movement = `${pattern} ${name}`;
   const has = (group) => restrictions.includes(group);
 
-  if (has('knee') && /squat|lunge|knee extension|knee flexion/.test(pattern)) return false;
-  if (has('shoulder') && /push|adduction|abduction|shoulder|vertical pull/.test(pattern)) return false;
+  if (restrictionTags.some((tag) => has(tag))) return false;
+  if (has('knee') && /squat|lunge|leg press|leg extension|knee extension|knee flexion/.test(movement)) return false;
+  if (has('shoulder') && /push|press|fly|dip|raise|adduction|abduction|shoulder|vertical pull/.test(movement)) return false;
   if (has('back') && (
     /hip hinge|squat|lunge/.test(pattern)
     || /deadlift|bent.over row|t.bar row|one.arm dumbbell row/.test(name)
