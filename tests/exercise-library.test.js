@@ -14,6 +14,34 @@ const {
   getSourceInventory,
   getGymReferenceProgram,
 } = require('../src/workouts/gym-workout-program.cjs');
+const {
+  getCalisthenicsReferenceProgram,
+  generateCalisthenicsWeeklyPlan,
+} = require('../src/workouts/calisthenics-workout-program.cjs');
+
+test('bundled Calisthenics reference program has the exact 30-entry schedule', () => {
+  const program = getCalisthenicsReferenceProgram();
+  assert.deepEqual(program.days.map(({ day }) => day), [
+    'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
+  ]);
+  assert.deepEqual(program.days.map(({ exercises }) => exercises.length), [5, 5, 5, 5, 5, 5, 0]);
+  assert.equal(program.days.flatMap(({ exercises }) => exercises).length, 30);
+  assert.equal(program.days[6].focus, 'Rest / Active Recovery');
+
+  const profile = {
+    trainingEnvironment: 'Calisthenics',
+    trainingExperience: 'Beginner',
+    trainingDays: 3,
+    fitnessGoal: 'Being Fit',
+    energyLevel: 'Medium',
+    availableEquipment: ['No equipment'],
+    healthConditions: ['None'],
+    injuries: ['None'],
+  };
+  const generated = generateCalisthenicsWeeklyPlan(profile, []);
+  assert.ok(generated.plan);
+  assert.equal(generated.plan.sessions[0].exercises.length, 2);
+});
 
 test('bundled Gym reference program preserves all 42 specified exercises and prescriptions', () => {
   const program = getGymReferenceProgram();

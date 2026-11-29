@@ -8,6 +8,8 @@ const {
 } = require('../workouts/exercise-library.cjs');
 const { getGymReferenceProgram } = require('../workouts/gym-workout-program.cjs');
 const { getHomeReferenceProgram } = require('../workouts/home-workout-program.cjs');
+const { getCalisthenicsReferenceProgram } = require('../workouts/calisthenics-workout-program.cjs');
+const calisthenicsReferenceProgram = require('../workouts/calisthenics-reference-program.json');
 const { z } = require('zod');
 
 const environments = z.enum(['Gym', 'Home Workout', 'Home Workouts', 'Home', 'Calisthenics']);
@@ -114,10 +116,13 @@ function createWorkoutRoutes({
     if (environment === 'home' || environment === 'home workout' || environment === 'home workouts') {
       return res.status(200).json({ success: true, program: getHomeReferenceProgram() });
     }
+    if (environment === 'calisthenics') {
+      return res.status(200).json({ success: true, program: getCalisthenicsReferenceProgram() });
+    }
     return res.status(400).json({
       success: false,
       code: 'REFERENCE_PROGRAM_ENVIRONMENT_INVALID',
-      message: 'Choose Gym or Home Workouts for the reference program.',
+      message: 'Choose Gym, Home Workouts or Calisthenics for the reference program.',
     });
   });
 
@@ -252,7 +257,45 @@ function createWorkoutRoutes({
 
   router.get('/exercises', authenticate, (req, res) => {
     const environment = normalizeEnvironment(req.query.environment);
-    if (environment !== 'Gym') {
+    if (environment === 'Calisthenics') {
+      const exercises = calisthenicsReferenceProgram.days.flatMap((day) => day.exercises);
+      res.status(200).json({
+        success: true,
+        count: exercises.length,
+        sourceCount: 30,
+        available: true,
+        imageFilesPresent: 0,
+        exercises: exercises.map((exercise) => ({
+          id: exercise.id,
+          name: exercise.name,
+          environments: ['Calisthenics'],
+          dayNumber: calisthenicsReferenceProgram.days.findIndex((day) =>
+            day.exercises.some((item) => item.id === exercise.id),
+          ) + 1,
+          targetMuscles: exercise.targetMuscles,
+          secondaryMuscles: exercise.secondaryMuscles,
+          equipmentRequired: exercise.equipment,
+          difficulty: exercise.difficulty,
+          imageUrl: null,
+          imageAvailable: false,
+          startingPosition: exercise.startingPosition,
+          executionSteps: exercise.instructions,
+          commonMistakes: exercise.commonMistakes,
+          safetyNotes: exercise.safetyNotes,
+          alternatives: exercise.easierVariations,
+          gymProgramming: [{
+            category: 'Calisthenics',
+            sets: Number.parseInt(exercise.sets, 10) || 1,
+            reps: exercise.reps,
+            rest: exercise.rest,
+          }],
+        })),
+        unavailableExercises: [],
+        message: null,
+      });
+      return;
+    }
+    if (environment !== 'Gym' && environment !== 'Home Workout') {
       res.status(200).json({
         success: true,
         count: 0,
@@ -265,7 +308,7 @@ function createWorkoutRoutes({
     }
 
     const availability = getExerciseAvailability();
-    const exercises = getExerciseCatalog();
+    const exercises = getExerciseCatalog(environment);
     res.status(200).json({
       success: true,
       count: exercises.length,

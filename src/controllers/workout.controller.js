@@ -2,6 +2,7 @@ const { getDb } = require('../config/mongodb');
 const { getExerciseCatalog } = require('../workouts/exercise-library.cjs');
 const { generateGymWeeklyPlan } = require('../workouts/gym-workout-program.cjs');
 const { generateHomeWeeklyPlan } = require('../workouts/home-workout-program.cjs');
+const { generateCalisthenicsWeeklyPlan } = require('../workouts/calisthenics-workout-program.cjs');
 const { evaluateWorkoutSafety } = require('../workouts/workout-safety.cjs');
 
 function createWorkoutControllers({ getDb: getDatabase = getDb } = {}) {
@@ -58,6 +59,7 @@ function createWorkoutControllers({ getDb: getDatabase = getDb } = {}) {
 
   async function generateAndSavePlan(db, userId, firebaseProjectId, profile, envName) {
     const isHome = String(envName || '').toLowerCase().startsWith('home');
+    const isCalisthenics = String(envName || '').toLowerCase() === 'calisthenics';
     const safety = evaluateWorkoutSafety(profile);
     if (safety.state !== 'ready') {
       return {
@@ -74,9 +76,11 @@ function createWorkoutControllers({ getDb: getDatabase = getDb } = {}) {
       .limit(100)
       .toArray();
 
-    const generated = isHome
-      ? generateHomeWeeklyPlan(profile, history)
-      : generateGymWeeklyPlan(profile, history, getExerciseCatalog('Gym'));
+    const generated = isCalisthenics
+      ? generateCalisthenicsWeeklyPlan(profile, history)
+      : isHome
+        ? generateHomeWeeklyPlan(profile, history)
+        : generateGymWeeklyPlan(profile, history, getExerciseCatalog('Gym'));
 
     if (!generated.plan || !generated.plan.sessions.some((session) => session.exercises?.length > 0)) {
       return {
@@ -93,7 +97,7 @@ function createWorkoutControllers({ getDb: getDatabase = getDb } = {}) {
     ).length;
     const todayIndex = (new Date().getUTCDay() + 6) % 7;
     const now = new Date();
-    const envNormalized = isHome ? 'Home Workout' : 'Gym';
+    const envNormalized = isCalisthenics ? 'Calisthenics' : isHome ? 'Home Workout' : 'Gym';
 
     const current = await db.collection('workoutPlans').findOne({
       userId,
@@ -146,15 +150,19 @@ function createWorkoutControllers({ getDb: getDatabase = getDb } = {}) {
       const profile = await db.collection('workoutProfiles').findOne({ userId });
 
       const envRaw = String(profile?.trainingEnvironment || '').trim();
-      if (!profile || (!envRaw.toLowerCase().startsWith('home') && envRaw.toLowerCase() !== 'gym')) {
+      if (!profile || (!envRaw.toLowerCase().startsWith('home') && envRaw.toLowerCase() !== 'gym' && envRaw.toLowerCase() !== 'calisthenics')) {
         return res.status(409).json({
           success: false,
           code: 'ENVIRONMENT_WORKOUT_UNAVAILABLE',
-          message: 'Select Gym or Home Workouts to receive a personalized workout plan.',
+          message: 'Select Gym, Home Workouts or Calisthenics to receive a personalized workout plan.',
         });
       }
 
-      const envNormalized = envRaw.toLowerCase().startsWith('home') ? 'Home Workout' : 'Gym';
+      const envNormalized = envRaw.toLowerCase().startsWith('home')
+        ? 'Home Workout'
+        : envRaw.toLowerCase() === 'calisthenics'
+          ? 'Calisthenics'
+          : 'Gym';
       const safety = evaluateWorkoutSafety(profile);
       if (safety.state !== 'ready') {
         return res.status(200).json(safetyResponse(safety));
@@ -201,7 +209,7 @@ function createWorkoutControllers({ getDb: getDatabase = getDb } = {}) {
       const profile = await db.collection('workoutProfiles').findOne({ userId });
 
       const envRaw = String(profile?.trainingEnvironment || '').trim();
-      if (!profile || (!envRaw.toLowerCase().startsWith('home') && envRaw.toLowerCase() !== 'gym')) {
+      if (!profile || (!envRaw.toLowerCase().startsWith('home') && envRaw.toLowerCase() !== 'gym' && envRaw.toLowerCase() !== 'calisthenics')) {
         return res.status(409).json({
           success: false,
           code: 'ENVIRONMENT_WORKOUT_UNAVAILABLE',
@@ -209,7 +217,11 @@ function createWorkoutControllers({ getDb: getDatabase = getDb } = {}) {
         });
       }
 
-      const envNormalized = envRaw.toLowerCase().startsWith('home') ? 'Home Workout' : 'Gym';
+      const envNormalized = envRaw.toLowerCase().startsWith('home')
+        ? 'Home Workout'
+        : envRaw.toLowerCase() === 'calisthenics'
+          ? 'Calisthenics'
+          : 'Gym';
       const safety = evaluateWorkoutSafety(profile);
       if (safety.state !== 'ready') {
         return res.status(409).json(safetyResponse(safety));
