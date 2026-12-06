@@ -52,6 +52,7 @@ const requiredIndexes = {
   productOrders: [
     { firebaseProjectId: 1, firebaseUid: 1, createdAt: -1 },
     { firebaseProjectId: 1, firebaseUid: 1, requestId: 1 },
+    { firebaseProjectId: 1, firebaseUid: 1, checkoutFingerprint: 1 },
   ],
   payments: [
     { firebaseProjectId: 1, firebaseUid: 1, createdAt: -1 },
@@ -230,6 +231,16 @@ async function ensureIndexes(database) {
       ...(collectionName === 'productOrders'
         && keys.firebaseProjectId && keys.firebaseUid && keys.requestId
         ? { unique: true, partialFilterExpression: { requestId: { $type: 'string' } } }
+        : {}),
+      ...(collectionName === 'productOrders'
+        && keys.firebaseProjectId && keys.firebaseUid && keys.checkoutFingerprint
+        ? {
+          unique: true,
+          partialFilterExpression: {
+            checkoutFingerprint: { $type: 'string' },
+            paymentStatus: 'pending',
+          },
+        }
         : {}),
       ...(collectionName === 'paymentWebhookEvents' && keys.eventId
         ? { unique: true }

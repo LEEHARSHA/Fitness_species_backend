@@ -87,6 +87,24 @@ function responseOrder(order, payment) {
   };
 }
 
+function shopCheckoutFingerprint(payload) {
+  const items = payload.items
+    .map(({ productId, variant, quantity }) => ({
+      productId: productId.toLowerCase(),
+      variant: variant.toLocaleLowerCase('en-US'),
+      quantity,
+    }))
+    .sort((left, right) => (
+      `${left.productId}:${left.variant}`.localeCompare(`${right.productId}:${right.variant}`)
+    ));
+  return crypto.createHash('sha256')
+    .update(JSON.stringify({
+      items,
+      deliveryAddress: payload.deliveryAddress.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-US'),
+    }))
+    .digest('hex');
+}
+
 export function createPaymentControllers({
   getDb,
   razorpayFactory = (config) => new Razorpay(config),
@@ -105,6 +123,184 @@ export function createPaymentControllers({
       client: razorpayFactory({ key_id: config.keyId, key_secret: config.keySecret }),
       ...config,
     };
+  }
+
+  async function providerOrderPaymentState(gateway, payment) {
+    const result = await gateway.client.orders.fetchPayments(payment.razorpayOrderId);
+    if (!Array.isArray(result?.items)) {
+      throw new Error('Razorpay returned an invalid payment status response.');
+    }
+
+    const payments = result.items;
+    const captured = payments.find((item) => item.status === 'captured');
+    if (captured) return { status: 'captured', payment: captured };
+    if (payments.some((item) => ['created', 'authorized', 'pending'].includes(item.status))) {
+      return { status: 'pending' };
+    }
+    if (payments.length === 0) {
+      return ['authorized', 'pending'].includes(payment.status)
+        ? { status: 'uncertain' }
+        : { status: 'none' };
+    }
+    if (payments.every((item) => item.status === 'failed')) return { status: 'failed' };
+    return { status: 'uncertain' };
+  }
+
+  async function resumeExistingPayment(res, gateway, order, payment, payload) {
+    if (payment.status === 'paid') {
+      res.json({ ...responseOrder(order, payment), status: 'paid' });
+      return;
+    }
+    if (payment.status === 'expired') {
+      res.json({
+        ...responseOrder(order, payment),
+        status: 'expired',
+        message: 'The payment hold expired. Start a new checkout to continue.',
+      });
+      return;
+    }
+    if (['refund_pending', 'refund_required', 'refunded'].includes(payment.status)) {
+      res.status(409).json({
+        success: false,
+        code: 'PAYMENT_NOT_RETRYABLE',
+        message: 'This payment is no longer available for retry.',
+      });
+      return;
+    }
+
+    let remoteState;
+    try {
+      remoteState = await providerOrderPaymentState(gateway, payment);
+    } catch (error) {
+      console.error('[payments] Existing Razorpay order status lookup failed', {
+        code: error?.error?.code || error?.code || 'PROVIDER_ERROR',
+      });
+      res.status(502).json({
+        success: false,
+        code: 'PAYMENT_STATUS_UNAVAILABLE',
+        message: 'The existing payment status could not be confirmed. Please retry shortly.',
+      });
+      return;
+    }
+
+    if (remoteState.status === 'captured') {
+      const capturedPayment = remoteState.payment;
+      if (
+        capturedPayment?.order_id !== payment.razorpayOrderId
+        || capturedPayment.amount !== payment.amountInPaise
+        || capturedPayment.currency !== payment.currency
+      ) {
+        res.status(409).json({
+          success: false,
+          code: 'PAYMENT_STATUS_UNCERTAIN',
+          message: 'The existing payment requires status reconciliation. Do not retry yet.',
+        });
+        return;
+      }
+
+      const captured = await markPaymentCaptured(payment, capturedPayment.id, null);
+      if (captured) {
+        res.json({ ...responseOrder(order, payment), status: 'paid' });
+        return;
+      }
+      const refund = await refundUnappliedCapture(gateway, payment, capturedPayment.id);
+      res.status(409).json({
+        success: false,
+        code: 'PAYMENT_HOLD_EXPIRED',
+        refundStatus: refund?.status || 'refund_required',
+        message: 'The payment hold expired. The payment requires refund reconciliation.',
+      });
+      return;
+    }
+
+    if (remoteState.status === 'pending' || remoteState.status === 'uncertain') {
+      await collection('payments').updateOne(
+        { _id: payment._id, status: { $in: ['created', 'authorized', 'pending', 'failed'] } },
+        { $set: { status: 'pending', updatedAt: new Date() } },
+      );
+      res.json({
+        ...responseOrder(order, { ...payment, status: 'pending' }),
+        status: 'pending',
+        message: 'An existing payment is still processing. Check its status before retrying.',
+      });
+      return;
+    }
+
+    const now = new Date();
+    const holdActive = payment.purpose === 'shop'
+      ? order.paymentStatus === 'pending'
+        && !order.inventoryReleasedAt
+        && order.holdExpiresAt > now
+      : ['requested', 'confirmed'].includes(order.status)
+        && order.paymentStatus === 'pending'
+        && order.paymentExpiresAt > now;
+    if (!holdActive) {
+      const holdExpired = payment.purpose === 'shop'
+        ? order.paymentStatus === 'pending'
+          && !order.inventoryReleasedAt
+          && order.holdExpiresAt <= now
+        : ['requested', 'confirmed'].includes(order.status)
+          && order.paymentStatus === 'pending'
+          && order.paymentExpiresAt <= now;
+      if (holdExpired) {
+        await collection('payments').updateOne(
+          { _id: payment._id, status: { $in: ['created', 'authorized', 'pending', 'failed'] } },
+          { $set: { status: 'expired', updatedAt: now } },
+        );
+        await closePendingTarget(payment, 'expired', now);
+        res.json({
+          ...responseOrder(order, { ...payment, status: 'expired' }),
+          status: 'expired',
+          message: 'The payment hold expired. Start a new checkout to continue.',
+        });
+        return;
+      }
+      res.status(409).json({
+        success: false,
+        code: 'PAYMENT_HOLD_EXPIRED',
+        message: 'The payment hold has expired. Start a new checkout to continue.',
+      });
+      return;
+    }
+
+    const attemptIds = Array.isArray(payment.paymentAttemptIds) ? payment.paymentAttemptIds : [];
+    const attemptWasUsed = attemptIds.includes(payload.paymentAttemptId);
+    const isCurrentAttempt = payment.activePaymentAttemptId === payload.paymentAttemptId;
+    if (attemptWasUsed && !(remoteState.status === 'none' && isCurrentAttempt)) {
+      res.json({
+        ...responseOrder(order, { ...payment, status: 'failed' }),
+        status: 'failed',
+        message: 'This payment attempt has already finished. Start a new attempt to retry.',
+      });
+      return;
+    }
+
+    if (!attemptWasUsed) {
+      const updated = await collection('payments').updateOne(
+        { _id: payment._id, status: { $in: ['created', 'authorized', 'pending', 'failed'] } },
+        {
+          $set: {
+            status: 'created',
+            activePaymentAttemptId: payload.paymentAttemptId,
+            updatedAt: now,
+          },
+          $addToSet: { paymentAttemptIds: payload.paymentAttemptId },
+        },
+      );
+      if (updated.modifiedCount !== 1) {
+        res.status(409).json({
+          success: false,
+          code: 'PAYMENT_STATUS_CHANGED',
+          message: 'The payment status changed. Refresh its status before retrying.',
+        });
+        return;
+      }
+    }
+
+    res.json({
+      ...responseOrder(order, { ...payment, status: 'created' }),
+      status: 'created',
+    });
   }
 
   async function loadShopProducts(items) {
@@ -295,9 +491,15 @@ export function createPaymentControllers({
   async function createShopOrder(req, res, payload, gateway) {
     const orderCollection = collection('productOrders');
     const owner = identity(req.user);
-    const existing = await orderCollection.findOne({
+    const fingerprint = shopCheckoutFingerprint(payload);
+    const existingByRequest = await orderCollection.findOne({
       ...owner,
       requestId: payload.requestId,
+    });
+    const existing = existingByRequest || await orderCollection.findOne({
+      ...owner,
+      checkoutFingerprint: fingerprint,
+      paymentStatus: 'pending',
     });
     if (existing) {
       const existingPayment = await collection('payments').findOne({
@@ -305,8 +507,8 @@ export function createPaymentControllers({
         purpose: 'shop',
         targetId: existing._id.toString(),
       });
-      if (existingPayment?.status === 'created') {
-        res.json(responseOrder(existing, existingPayment));
+      if (existingPayment) {
+        await resumeExistingPayment(res, gateway, existing, existingPayment, payload);
         return;
       }
       res.status(409).json({ success: false, message: 'This checkout request has already been processed.' });
@@ -330,6 +532,7 @@ export function createPaymentControllers({
       deliveryFee: pricing.deliveryFeeInPaise / 100,
       totalAmount: pricing.totalInPaise / 100,
       amountInPaise: pricing.totalInPaise,
+      checkoutFingerprint: fingerprint,
       paymentStatus: 'pending',
       orderStatus: 'pending_payment',
       holdExpiresAt: new Date(now.getTime() + 15 * 60 * 1000),
@@ -345,15 +548,20 @@ export function createPaymentControllers({
     } catch (error) {
       await restoreReservedStock(pricing.reserved);
       if (error?.code === 11000) {
-        const duplicate = await orderCollection.findOne({ ...owner, requestId: payload.requestId });
+        const duplicate = await orderCollection.findOne({
+          ...owner,
+          $or: [
+            { requestId: payload.requestId },
+            { checkoutFingerprint: fingerprint, paymentStatus: 'pending' },
+          ],
+        });
         const duplicatePayment = duplicate && await collection('payments').findOne({
           ...owner,
           purpose: 'shop',
           targetId: duplicate._id.toString(),
-          status: 'created',
         });
         if (duplicate && duplicatePayment) {
-          res.json(responseOrder(duplicate, duplicatePayment));
+          await resumeExistingPayment(res, gateway, duplicate, duplicatePayment, payload);
           return;
         }
         res.status(409).json({ success: false, message: 'This checkout request has already been processed.' });
@@ -375,6 +583,8 @@ export function createPaymentControllers({
       status: 'created',
       provider: 'razorpay',
       requestId: payload.requestId,
+      paymentAttemptIds: [payload.paymentAttemptId],
+      activePaymentAttemptId: payload.paymentAttemptId,
       createdAt: now,
       updatedAt: now,
     };
@@ -403,25 +613,29 @@ export function createPaymentControllers({
       _id: idOf(payload.targetId),
       ...appointmentIdentity(req.user),
       status: { $in: ['requested', 'confirmed'] },
-      paymentStatus: 'pending',
-      paymentExpiresAt: { $gt: new Date() },
     });
     if (!appointment) {
-      res.status(404).json({ success: false, message: 'A payable appointment was not found or its payment hold has expired.' });
+      res.status(404).json({ success: false, message: 'The appointment was not found for this account.' });
       return;
     }
     const existingPayment = await collection('payments').findOne({
       ...owner,
       purpose: 'appointment',
       targetId: appointment._id.toString(),
-      requestId: payload.requestId,
     });
     if (existingPayment) {
-      if (existingPayment.status === 'created') {
-        res.json(responseOrder(appointment, existingPayment));
-      } else {
-        res.status(409).json({ success: false, message: 'This appointment payment request has already been processed.' });
-      }
+      await resumeExistingPayment(res, gateway, appointment, existingPayment, payload);
+      return;
+    }
+    if (
+      appointment.paymentStatus !== 'pending'
+      || !(appointment.paymentExpiresAt > new Date())
+    ) {
+      res.status(404).json({
+        success: false,
+        code: 'PAYMENT_HOLD_EXPIRED',
+        message: 'The appointment payment hold has expired or is no longer payable.',
+      });
       return;
     }
 
@@ -443,6 +657,8 @@ export function createPaymentControllers({
       status: 'created',
       provider: 'razorpay',
       requestId: payload.requestId,
+      paymentAttemptIds: [payload.paymentAttemptId],
+      activePaymentAttemptId: payload.paymentAttemptId,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -576,7 +792,7 @@ export function createPaymentControllers({
       });
     }
     await collection('payments').updateOne(
-      { _id: payment._id, status: { $in: ['created', 'authorized', 'pending'] } },
+      { _id: payment._id, status: { $in: ['created', 'authorized', 'pending', 'failed'] } },
       {
         $set: {
           razorpayPaymentId: paymentId,
@@ -594,7 +810,7 @@ export function createPaymentControllers({
     const now = new Date();
     if (!gateway?.client?.payments?.refund) {
       await collection('payments').updateOne(
-        { _id: payment._id, status: { $in: ['created', 'authorized', 'pending', 'paid'] } },
+        { _id: payment._id, status: { $in: ['created', 'authorized', 'pending', 'paid', 'failed'] } },
         {
           $set: {
             status: 'refund_required',
@@ -610,7 +826,7 @@ export function createPaymentControllers({
     const claimed = await collection('payments').updateOne(
       {
         _id: payment._id,
-        status: { $in: ['created', 'authorized', 'pending', 'paid'] },
+        status: { $in: ['created', 'authorized', 'pending', 'paid', 'failed'] },
       },
       {
         $set: {
@@ -772,7 +988,7 @@ export function createPaymentControllers({
       res.json({ success: true, status: 'paid', razorpayPaymentId: payment.razorpayPaymentId });
       return;
     }
-    if (!['created', 'authorized', 'pending'].includes(payment.status)) {
+    if (!['created', 'authorized', 'pending', 'failed'].includes(payment.status)) {
       res.status(409).json({ success: false, message: 'This payment is no longer payable.' });
       return;
     }
@@ -1147,11 +1363,27 @@ export function createPaymentControllers({
             { $set: { status: 'authorized', razorpayPaymentId: entity.id, updatedAt: new Date() } },
           );
         } else {
-          const failed = await collection('payments').updateOne(
-            { _id: payment._id, status: { $in: ['created', 'authorized', 'pending'] } },
-            { $set: { status: 'failed', updatedAt: new Date() } },
-          );
-          if (failed.modifiedCount === 1) await closePendingTarget(payment, 'failed');
+          const gateway = getRazorpay(res);
+          if (!gateway) return;
+          try {
+            const state = await providerOrderPaymentState(gateway, payment);
+            if (state.status === 'failed' || state.status === 'none') {
+              await collection('payments').updateOne(
+                { _id: payment._id, status: { $in: ['created', 'authorized', 'pending', 'failed'] } },
+                {
+                  $set: {
+                    status: 'failed',
+                    lastFailedRazorpayPaymentId: entity.id,
+                    updatedAt: new Date(),
+                  },
+                },
+              );
+            }
+          } catch (error) {
+            console.error('[payments] Failed-payment status reconciliation failed', {
+              code: error?.error?.code || error?.code || 'PROVIDER_ERROR',
+            });
+          }
         }
       }
     }

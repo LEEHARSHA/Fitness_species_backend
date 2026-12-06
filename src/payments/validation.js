@@ -2,10 +2,12 @@ import { z } from 'zod';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'A valid ID is required.');
 const requestId = z.string().uuid();
+const paymentAttemptId = z.string().uuid();
 
 const shopOrderSchema = z.object({
   purpose: z.literal('shop'),
   requestId,
+  paymentAttemptId,
   deliveryAddress: z.string().trim().min(8).max(1000),
   items: z.array(z.object({
     productId: objectId,
@@ -28,6 +30,7 @@ const shopOrderSchema = z.object({
 const appointmentOrderSchema = z.object({
   purpose: z.literal('appointment'),
   requestId,
+  paymentAttemptId,
   targetId: objectId,
 }).strict();
 
