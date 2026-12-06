@@ -97,7 +97,13 @@ export function createApp({
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Authorization', 'Content-Type'],
   }));
-  app.use(express.json({ limit: '10mb', strict: true }));
+  app.use(express.json({
+    limit: '10mb',
+    strict: true,
+    verify: (req, res, buf) => {
+      req.rawBody = buf;
+    }
+  }));
 
   app.use((req, res, next) => {
     const supplied = req.get('x-correlation-id');
