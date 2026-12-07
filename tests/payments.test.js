@@ -1,8 +1,11 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import express from 'express';
 import { ObjectId } from 'mongodb';
+import request from 'supertest';
 import { createPaymentControllers } from '../src/payments/controllers.js';
+import { createPaymentRoutes } from '../src/payments/routes.js';
 
 const primaryProject = 'sellerportal-2786c';
 const androidProject = 'project-fitness-species';
@@ -187,6 +190,26 @@ function shopRequest(overrides = {}) {
   };
 }
 
+function makeAuthenticatedPaymentApp() {
+  const app = express();
+  app.use(express.json());
+  app.use('/api', createPaymentRoutes({
+    getDb: () => ({ collection: (name) => new TestCollection(name) }),
+    razorpayFactory: () => gatewayState.client,
+    verifyIdToken: async (token) => token === 'isolated-test-token'
+      ? {
+        uid: 'customer-a',
+        aud: androidProject,
+        iss: `https://securetoken.google.com/${androidProject}`,
+      }
+      : null,
+    primaryFirebaseProjectId: androidProject,
+    supportedFirebaseProjectIds: [androidProject],
+    adminUids: [],
+  }));
+  return app;
+}
+
 function expectedSignature(orderId, paymentId) {
   return crypto.createHmac('sha256', keySecret).update(`${orderId}|${paymentId}`).digest('hex');
 }
@@ -213,7 +236,7 @@ beforeEach(() => {
           gatewayState.createdOrders += 1;
           gatewayState.orderData = data;
           return {
-            id: `order_provider_${gatewayState.createdOrders}`,
+            id: `order_test${String(gatewayState.createdOrders).padStart(6, '0')}`,
             amount: data.amount,
             currency: data.currency,
           };
@@ -268,6 +291,107 @@ test('Shop order creation prices approved products on the server and reserves st
   assert.equal(records.payments[0].status, 'created');
 });
 
+test('authenticated Shop checkout creates a Test Mode-shaped order with sanitized diagnostics', async () => {
+  records.products[0].price = 505;
+  const checkoutRequest = shopRequest({
+    items: [{ productId: 'aaaaaaaaaaaaaaaaaaaaaaaa', variant: '', quantity: 1 }],
+  });
+  const logEntries = [];
+  const originalInfo = console.info;
+  console.info = (event, details) => {
+    if (event === '[payments] create-order diagnostic') logEntries.push(details);
+  };
+  let result;
+  try {
+    result = await request(makeAuthenticatedPaymentApp())
+      .post('/api/payments/razorpay/create-order')
+      .set('Authorization', 'Bearer isolated-test-token')
+      .send(checkoutRequest);
+  } finally {
+    console.info = originalInfo;
+  }
+
+  assert.equal(result.status, 201);
+  assert.match(result.body.razorpayOrderId, /^order_[A-Za-z0-9]+$/);
+  assert.equal(result.body.amount, 55400);
+  assert.equal(result.body.amountInRupees, 554);
+  assert.equal(result.headers['x-request-id'], checkoutRequest.requestId);
+  assert.equal(logEntries.length, 1);
+  assert.equal(logEntries[0].requestValidation, 'passed');
+  assert.equal(logEntries[0].productValidation, 'passed');
+  assert.equal(logEntries[0].serverCalculatedAmountPaise, 55400);
+  assert.equal(logEntries[0].razorpayOrderCreation, 'created');
+  assert.equal(logEntries[0].httpStatus, 201);
+  assert.equal(JSON.stringify(logEntries).includes('12 Fitness Road'), false);
+});
+
+test('invalid delivery address reports its field and sanitized request diagnostics', async () => {
+  const logEntries = [];
+  const originalInfo = console.info;
+  console.info = (event, details) => {
+    if (event === '[payments] create-order diagnostic') logEntries.push(details);
+  };
+  let result;
+  try {
+    result = await request(makeAuthenticatedPaymentApp())
+      .post('/api/payments/razorpay/create-order')
+      .set('Authorization', 'Bearer isolated-test-token')
+      .send(shopRequest({ deliveryAddress: 'Home' }));
+  } finally {
+    console.info = originalInfo;
+  }
+
+  assert.equal(result.status, 400);
+  assert.equal(result.body.issues[0].path[0], 'deliveryAddress');
+  assert.equal(logEntries.length, 1);
+  assert.equal(logEntries[0].requestValidation, 'failed');
+  assert.deepEqual(logEntries[0].invalidFields, ['deliveryAddress']);
+  assert.equal(logEntries[0].httpStatus, 400);
+  assert.equal(JSON.stringify(logEntries).includes('Home'), false);
+  assert.equal(records.productOrders, undefined);
+});
+
+test('provider failure diagnostics redact credentials and customer identifiers', async () => {
+  gatewayState.client.orders.create = async () => {
+    const error = new Error('provider request rejected');
+    error.error = {
+      code: 'BAD_REQUEST_ERROR',
+      description: 'api_key=unit-test-key secret=unit-test-secret customer@example.test 1234567890 https://provider.example.test/error',
+    };
+    throw error;
+  };
+  const logEntries = [];
+  const originalInfo = console.info;
+  console.info = (event, details) => {
+    if (event === '[payments] create-order diagnostic') logEntries.push(details);
+  };
+  let result;
+  try {
+    result = await request(makeAuthenticatedPaymentApp())
+      .post('/api/payments/razorpay/create-order')
+      .set('Authorization', 'Bearer isolated-test-token')
+      .send(shopRequest());
+  } finally {
+    console.info = originalInfo;
+  }
+
+  assert.equal(result.status, 502);
+  assert.equal(result.body.code, 'PAYMENT_PROVIDER_ERROR');
+  assert.equal(logEntries[0].razorpayOrderCreation, 'failed');
+  assert.equal(logEntries[0].providerError.code, 'BAD_REQUEST_ERROR');
+  const serializedLog = JSON.stringify(logEntries);
+  for (const sensitiveValue of [
+    'unit-test-key',
+    'unit-test-secret',
+    'customer@example.test',
+    '1234567890',
+    'provider.example.test',
+  ]) {
+    assert.equal(serializedLog.includes(sensitiveValue), false);
+  }
+  assert.equal(logEntries[0].httpStatus, 502);
+});
+
 test('my shop orders are project-scoped and return the requested page with server status', async () => {
   records.productOrders = Array.from({ length: 5 }, (_, index) => ({
     _id: new ObjectId(),
@@ -316,6 +440,24 @@ test('Shop order retries are idempotent and do not reserve stock twice', async (
   assert.equal(retry.statusCode, 200);
   assert.equal(retry.body.razorpayOrderId, first.body.razorpayOrderId);
   assert.equal(gatewayState.createdOrders, 1);
+  assert.equal(records.products[0].stock, 8);
+});
+
+test('reusing a request ID after changing cart details is rejected without creating a stale order', async () => {
+  const controllers = makeControllers();
+  const first = await call(controllers.createRazorpayOrder, { body: shopRequest() });
+  const changedCart = await call(controllers.createRazorpayOrder, {
+    body: shopRequest({
+      items: [{ productId: 'aaaaaaaaaaaaaaaaaaaaaaaa', variant: '', quantity: 3 }],
+      paymentAttemptId: 'a6729c12-8808-4ed8-bab9-15591e5bf057',
+    }),
+  });
+
+  assert.equal(changedCart.statusCode, 409);
+  assert.equal(changedCart.body.code, 'CHECKOUT_REQUEST_MISMATCH');
+  assert.equal(gatewayState.createdOrders, 1);
+  assert.equal(records.productOrders.length, 1);
+  assert.equal(records.productOrders[0].amountInPaise, first.body.amount);
   assert.equal(records.products[0].stock, 8);
 });
 

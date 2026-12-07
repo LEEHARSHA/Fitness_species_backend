@@ -38,6 +38,77 @@ function resultError(res, result) {
   });
 }
 
+function safeProviderError(error) {
+  const rawCode = error?.error?.code || error?.code;
+  const rawDescription = error?.error?.description || error?.message;
+  const code = typeof rawCode === 'string' && /^[A-Z\d_]{1,80}$/.test(rawCode)
+    ? rawCode
+    : 'PROVIDER_ERROR';
+  const description = typeof rawDescription === 'string'
+    ? rawDescription
+      .replace(/https?:\/\/\S+/gi, '[redacted-url]')
+      .replace(/\b(?:bearer\s+\S+|(?:api[_ -]?)?(?:key|secret|token|password|authorization)\s*[:=]\s*\S+)/gi, '[redacted]')
+      .replace(/\brzp_(?:test|live)_[A-Za-z0-9]+\b/gi, '[redacted-key-id]')
+      .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[redacted-email]')
+      .replace(/(?:\+?\d[\s().-]*){8,}/g, '[redacted-number]')
+      .replace(/[\r\n\t]+/g, ' ')
+      .slice(0, 240)
+    : 'The provider did not return a description.';
+  return { code, description };
+}
+
+const paymentValidationFields = new Set([
+  'purpose',
+  'requestId',
+  'paymentAttemptId',
+  'deliveryAddress',
+  'items',
+  'productId',
+  'variant',
+  'quantity',
+  'targetId',
+]);
+
+function safeValidationPath(path) {
+  if (!path.length) return '$';
+  return path.map((segment) => {
+    if (typeof segment === 'number') return String(segment);
+    return paymentValidationFields.has(String(segment)) ? String(segment) : '<unknown>';
+  }).join('.');
+}
+
+function startPaymentDiagnostics(req, res) {
+  const bodyRequestId = req.body?.requestId;
+  const requestId = typeof bodyRequestId === 'string'
+    && /^[a-f\d]{8}-[a-f\d]{4}-[1-8][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(bodyRequestId)
+    ? bodyRequestId
+    : randomUUID();
+  const diagnostic = {
+    requestId,
+    requestValidation: 'not_checked',
+    invalidFields: [],
+    productValidation: 'not_applicable',
+    serverCalculatedAmountPaise: null,
+    razorpayOrderCreation: 'not_attempted',
+    providerError: null,
+  };
+  req.paymentDiagnostic = diagnostic;
+  res.setHeader?.('X-Request-ID', requestId);
+  res.once?.('finish', () => {
+    console.info('[payments] create-order diagnostic', {
+      requestId: diagnostic.requestId,
+      requestValidation: diagnostic.requestValidation,
+      invalidFields: diagnostic.invalidFields,
+      productValidation: diagnostic.productValidation,
+      serverCalculatedAmountPaise: diagnostic.serverCalculatedAmountPaise,
+      razorpayOrderCreation: diagnostic.razorpayOrderCreation,
+      ...(diagnostic.providerError ? { providerError: diagnostic.providerError } : {}),
+      httpStatus: res.statusCode,
+    });
+  });
+  return diagnostic;
+}
+
 function safeEqualHex(expected, actual) {
   if (typeof expected !== 'string' || typeof actual !== 'string'
     || !/^[a-f\d]+$/i.test(actual) || expected.length !== actual.length) return false;
@@ -461,7 +532,7 @@ export function createPaymentControllers({
     }
   }
 
-  async function createProviderOrder(gateway, payment) {
+  async function createProviderOrder(gateway, payment, diagnostic) {
     try {
       const order = await gateway.client.orders.create({
         amount: payment.amountInPaise,
@@ -479,16 +550,18 @@ export function createPaymentControllers({
       ) {
         throw new Error('Razorpay returned an order with unexpected amount or currency.');
       }
+      if (diagnostic) diagnostic.razorpayOrderCreation = 'created';
       return order;
     } catch (error) {
-      console.error('[payments] Razorpay order creation failed', {
-        code: error?.error?.code || error?.code || 'PROVIDER_ERROR',
-      });
+      if (diagnostic) {
+        diagnostic.razorpayOrderCreation = 'failed';
+        diagnostic.providerError = safeProviderError(error);
+      }
       return null;
     }
   }
 
-  async function createShopOrder(req, res, payload, gateway) {
+  async function createShopOrder(req, res, payload, gateway, diagnostic) {
     const orderCollection = collection('productOrders');
     const owner = identity(req.user);
     const fingerprint = shopCheckoutFingerprint(payload);
@@ -502,6 +575,19 @@ export function createPaymentControllers({
       paymentStatus: 'pending',
     });
     if (existing) {
+      diagnostic.productValidation = 'reused_existing_order';
+      diagnostic.serverCalculatedAmountPaise = existing.amountInPaise ?? null;
+      if (
+        existingByRequest
+        && existing.checkoutFingerprint !== fingerprint
+      ) {
+        res.status(409).json({
+          success: false,
+          code: 'CHECKOUT_REQUEST_MISMATCH',
+          message: 'Your cart or delivery address changed. Start a new checkout to continue.',
+        });
+        return;
+      }
       const existingPayment = await collection('payments').findOne({
         ...owner,
         purpose: 'shop',
@@ -515,12 +601,16 @@ export function createPaymentControllers({
       return;
     }
 
+    diagnostic.productValidation = 'checking';
     const pricing = await loadShopProducts(payload.items);
     if (pricing.error) {
+      diagnostic.productValidation = 'failed';
       await restoreReservedStock(pricing.reserved);
       res.status(pricing.status).json({ success: false, message: pricing.error });
       return;
     }
+    diagnostic.productValidation = 'passed';
+    diagnostic.serverCalculatedAmountPaise = pricing.totalInPaise;
     const now = new Date();
     const order = {
       ...owner,
@@ -588,7 +678,7 @@ export function createPaymentControllers({
       createdAt: now,
       updatedAt: now,
     };
-    const providerOrder = await createProviderOrder(gateway, payment);
+    const providerOrder = await createProviderOrder(gateway, payment, diagnostic);
     if (!providerOrder) {
       await restoreReservedStock(pricing.reserved);
       await orderCollection.deleteOne({ _id: order._id });
@@ -607,7 +697,7 @@ export function createPaymentControllers({
     res.status(201).json(responseOrder(order, payment));
   }
 
-  async function createAppointmentOrder(req, res, payload, gateway) {
+  async function createAppointmentOrder(req, res, payload, gateway, diagnostic) {
     const owner = identity(req.user);
     const appointment = await collection('doctorPortalAppointments').findOne({
       _id: idOf(payload.targetId),
@@ -645,6 +735,7 @@ export function createPaymentControllers({
       res.status(409).json({ success: false, message: 'This appointment does not have a payable consultation fee.' });
       return;
     }
+    diagnostic.serverCalculatedAmountPaise = amountInPaise;
     const payment = {
       paymentId: `pay_${randomUUID()}`,
       ...owner,
@@ -662,7 +753,7 @@ export function createPaymentControllers({
       createdAt: new Date(),
       updatedAt: new Date(),
     };
-    const providerOrder = await createProviderOrder(gateway, payment);
+    const providerOrder = await createProviderOrder(gateway, payment, diagnostic);
     if (!providerOrder) {
       res.status(502).json({ success: false, code: 'PAYMENT_PROVIDER_ERROR', message: 'The payment provider could not create an order. Please try again.' });
       return;
@@ -673,15 +764,22 @@ export function createPaymentControllers({
   }
 
   const createRazorpayOrder = asyncRoute(async (req, res) => {
+    const diagnostic = startPaymentDiagnostics(req, res);
     const parsed = createRazorpayOrderSchema.safeParse(req.body);
-    if (!parsed.success) return resultError(res, parsed);
+    diagnostic.requestValidation = parsed.success ? 'passed' : 'failed';
+    if (!parsed.success) {
+      diagnostic.invalidFields = [...new Set(parsed.error.issues.map(({ path }) => (
+        safeValidationPath(path)
+      )))];
+      return resultError(res, parsed);
+    }
     const gateway = getRazorpay(res);
     if (!gateway) return;
 
     if (parsed.data.purpose === 'shop') {
-      await createShopOrder(req, res, parsed.data, gateway);
+      await createShopOrder(req, res, parsed.data, gateway, diagnostic);
     } else {
-      await createAppointmentOrder(req, res, parsed.data, gateway);
+      await createAppointmentOrder(req, res, parsed.data, gateway, diagnostic);
     }
   });
 
