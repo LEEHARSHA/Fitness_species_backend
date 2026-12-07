@@ -201,6 +201,14 @@ test('MongoDB index initialization is repeatable and creates required indexes', 
     && index.options.partialFilterExpression.eventKey.$type === 'string'
   )));
   assert.ok(database.indexes.some((index) => (
+    index.name === 'productOrders'
+    && index.keys.firebaseProjectId === 1
+    && index.keys.firebaseUid === 1
+    && index.keys.checkoutFingerprint === 1
+    && index.options.unique === true
+    && index.options.partialFilterExpression.paymentStatus === 'pending'
+  )));
+  assert.ok(database.indexes.some((index) => (
     index.name === 'workoutSessions'
     && index.keys.userId === 1
     && index.keys.sessionId === 1
